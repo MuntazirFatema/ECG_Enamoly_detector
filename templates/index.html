@@ -1,0 +1,773 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>CardioScan AI — ECG Anomaly Detector</title>
+    <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:wght@300;400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --navy: #0a1628;
+            --navy-mid: #112240;
+            --navy-light: #1a3a5c;
+            --teal: #00b4d8;
+            --teal-light: #90e0ef;
+            --red-alert: #e63946;
+            --green-ok: #2dc653;
+            --white: #f0f4f8;
+            --gray: #8899aa;
+            --card-bg: rgba(17, 34, 64, 0.85);
+        }
+
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+
+        body {
+            background-color: var(--navy);
+            color: var(--white);
+            font-family: 'DM Sans', sans-serif;
+            min-height: 100vh;
+            overflow-x: hidden;
+        }
+
+        /* ECG line animation background */
+        body::before {
+            content: '';
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: 
+                radial-gradient(ellipse at 20% 50%, rgba(0, 180, 216, 0.07) 0%, transparent 60%),
+                radial-gradient(ellipse at 80% 20%, rgba(0, 180, 216, 0.05) 0%, transparent 50%);
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        /* SVG ECG pulse background */
+        .ecg-bg {
+            position: fixed;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            opacity: 0.06;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .ecg-line {
+            stroke-dasharray: 2000;
+            stroke-dashoffset: 2000;
+            animation: drawECG 4s linear infinite;
+        }
+
+        @keyframes drawECG {
+            to { stroke-dashoffset: -2000; }
+        }
+
+        /* HEADER */
+        header {
+            position: relative;
+            z-index: 10;
+            padding: 0 60px;
+            height: 72px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            border-bottom: 1px solid rgba(0, 180, 216, 0.15);
+            backdrop-filter: blur(10px);
+            background: rgba(10, 22, 40, 0.8);
+        }
+
+        .logo {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .logo-icon {
+            width: 36px;
+            height: 36px;
+            background: var(--teal);
+            border-radius: 8px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 18px;
+        }
+
+        .logo-text {
+            font-family: 'DM Serif Display', serif;
+            font-size: 20px;
+            color: var(--white);
+            letter-spacing: 0.5px;
+        }
+
+        .logo-text span {
+            color: var(--teal);
+        }
+
+        nav {
+            display: flex;
+            gap: 32px;
+            align-items: center;
+        }
+
+        nav a {
+            color: var(--gray);
+            text-decoration: none;
+            font-size: 14px;
+            font-weight: 500;
+            letter-spacing: 0.3px;
+            transition: color 0.2s;
+        }
+
+        nav a:hover { color: var(--teal); }
+
+        .nav-badge {
+            background: rgba(0, 180, 216, 0.15);
+            border: 1px solid rgba(0, 180, 216, 0.3);
+            color: var(--teal);
+            padding: 6px 16px;
+            border-radius: 20px;
+            font-size: 13px;
+            font-weight: 500;
+        }
+
+        /* HERO */
+        .hero {
+            position: relative;
+            z-index: 10;
+            text-align: center;
+            padding: 80px 40px 60px;
+        }
+
+        .hero-badge {
+            display: inline-block;
+            background: rgba(0, 180, 216, 0.1);
+            border: 1px solid rgba(0, 180, 216, 0.25);
+            color: var(--teal-light);
+            padding: 6px 18px;
+            border-radius: 20px;
+            font-size: 12px;
+            font-family: 'JetBrains Mono', monospace;
+            letter-spacing: 1px;
+            text-transform: uppercase;
+            margin-bottom: 24px;
+            animation: fadeInDown 0.6s ease;
+        }
+
+        .hero h1 {
+            font-family: 'DM Serif Display', serif;
+            font-size: clamp(36px, 5vw, 58px);
+            line-height: 1.15;
+            margin-bottom: 20px;
+            animation: fadeInDown 0.7s ease;
+        }
+
+        .hero h1 span {
+            color: var(--teal);
+        }
+
+        .hero p {
+            color: var(--gray);
+            font-size: 16px;
+            max-width: 520px;
+            margin: 0 auto 50px;
+            line-height: 1.7;
+            animation: fadeInDown 0.8s ease;
+        }
+
+        /* STATS BAR */
+        .stats-bar {
+            display: flex;
+            justify-content: center;
+            gap: 48px;
+            margin-bottom: 60px;
+            animation: fadeInDown 0.9s ease;
+        }
+
+        .stat {
+            text-align: center;
+        }
+
+        .stat-value {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 28px;
+            font-weight: 500;
+            color: var(--teal);
+        }
+
+        .stat-label {
+            font-size: 12px;
+            color: var(--gray);
+            text-transform: uppercase;
+            letter-spacing: 0.8px;
+            margin-top: 4px;
+        }
+
+        .stat-divider {
+            width: 1px;
+            background: rgba(0, 180, 216, 0.2);
+            align-self: stretch;
+        }
+
+        /* UPLOAD CARD */
+        .upload-section {
+            position: relative;
+            z-index: 10;
+            max-width: 680px;
+            margin: 0 auto;
+            padding: 0 24px 80px;
+            animation: fadeInUp 0.8s ease;
+        }
+
+        .upload-card {
+            background: var(--card-bg);
+            border: 1px solid rgba(0, 180, 216, 0.2);
+            border-radius: 20px;
+            padding: 48px;
+            backdrop-filter: blur(20px);
+            box-shadow: 0 24px 80px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(0,180,216,0.05);
+        }
+
+        .upload-area {
+            border: 2px dashed rgba(0, 180, 216, 0.3);
+            border-radius: 14px;
+            padding: 48px 32px;
+            text-align: center;
+            cursor: pointer;
+            transition: all 0.3s;
+            background: rgba(0, 180, 216, 0.03);
+            position: relative;
+        }
+
+        .upload-area:hover {
+            border-color: var(--teal);
+            background: rgba(0, 180, 216, 0.07);
+        }
+
+        .upload-area.dragover {
+            border-color: var(--teal);
+            background: rgba(0, 180, 216, 0.1);
+            transform: scale(1.01);
+        }
+
+        .upload-icon {
+            font-size: 48px;
+            margin-bottom: 16px;
+            display: block;
+        }
+
+        .upload-area h3 {
+            font-size: 18px;
+            font-weight: 600;
+            margin-bottom: 8px;
+            color: var(--white);
+        }
+
+        .upload-area p {
+            color: var(--gray);
+            font-size: 14px;
+            margin-bottom: 20px;
+        }
+
+        .file-input {
+            display: none;
+        }
+
+        .file-label {
+            background: rgba(0, 180, 216, 0.15);
+            border: 1px solid rgba(0, 180, 216, 0.4);
+            color: var(--teal);
+            padding: 10px 24px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 500;
+            transition: all 0.2s;
+            display: inline-block;
+        }
+
+        .file-label:hover {
+            background: rgba(0, 180, 216, 0.25);
+        }
+
+        .file-name {
+            margin-top: 14px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 13px;
+            color: var(--teal-light);
+            min-height: 20px;
+        }
+
+        .submit-btn {
+            width: 100%;
+            margin-top: 24px;
+            padding: 16px;
+            background: var(--teal);
+            color: var(--navy);
+            border: none;
+            border-radius: 12px;
+            font-size: 16px;
+            font-weight: 600;
+            font-family: 'DM Sans', sans-serif;
+            cursor: pointer;
+            transition: all 0.2s;
+            letter-spacing: 0.3px;
+        }
+
+        .submit-btn:hover {
+            background: var(--teal-light);
+            transform: translateY(-1px);
+            box-shadow: 0 8px 30px rgba(0, 180, 216, 0.3);
+        }
+
+        .submit-btn:active { transform: translateY(0); }
+
+        /* RESULTS */
+        .results-section {
+            position: relative;
+            z-index: 10;
+            max-width: 780px;
+            margin: 0 auto;
+            padding: 0 24px 80px;
+        }
+
+        .results-card {
+            background: var(--card-bg);
+            border: 1px solid rgba(0, 180, 216, 0.2);
+            border-radius: 20px;
+            padding: 48px;
+            backdrop-filter: blur(20px);
+            animation: fadeInUp 0.6s ease;
+        }
+
+        .results-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 36px;
+            padding-bottom: 24px;
+            border-bottom: 1px solid rgba(0, 180, 216, 0.15);
+        }
+
+        .results-title {
+            font-family: 'DM Serif Display', serif;
+            font-size: 26px;
+        }
+
+        .total-badge {
+            background: rgba(0, 180, 216, 0.1);
+            border: 1px solid rgba(0, 180, 216, 0.25);
+            padding: 8px 20px;
+            border-radius: 20px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 14px;
+            color: var(--teal);
+        }
+
+        .result-row {
+            display: flex;
+            align-items: center;
+            padding: 18px 0;
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+            gap: 16px;
+            animation: fadeInLeft 0.4s ease backwards;
+        }
+
+        .result-row:last-child { border-bottom: none; }
+
+        .result-dot {
+            width: 10px;
+            height: 10px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+
+        .dot-normal { background: var(--green-ok); box-shadow: 0 0 8px var(--green-ok); }
+        .dot-abnormal { background: var(--red-alert); box-shadow: 0 0 8px var(--red-alert); }
+        .dot-other { background: var(--teal); box-shadow: 0 0 8px var(--teal); }
+
+        .result-name {
+            font-weight: 500;
+            font-size: 15px;
+            flex: 1;
+        }
+
+        .result-bar-wrap {
+            flex: 2;
+            height: 6px;
+            background: rgba(255,255,255,0.08);
+            border-radius: 3px;
+            overflow: hidden;
+        }
+
+        .result-bar {
+            height: 100%;
+            border-radius: 3px;
+            transition: width 1s ease;
+        }
+
+        .bar-normal { background: var(--green-ok); }
+        .bar-abnormal { background: var(--red-alert); }
+        .bar-other { background: var(--teal); }
+
+        .result-count {
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 13px;
+            color: var(--gray);
+            min-width: 120px;
+            text-align: right;
+        }
+
+        /* ALERT BOX */
+        .alert-box {
+            margin-top: 32px;
+            padding: 20px 24px;
+            border-radius: 12px;
+            display: flex;
+            align-items: center;
+            gap: 14px;
+        }
+
+        .alert-warning {
+            background: rgba(230, 57, 70, 0.1);
+            border: 1px solid rgba(230, 57, 70, 0.3);
+        }
+
+        .alert-ok {
+            background: rgba(45, 198, 83, 0.1);
+            border: 1px solid rgba(45, 198, 83, 0.3);
+        }
+
+        .alert-icon { font-size: 24px; }
+        .alert-text { font-size: 14px; line-height: 1.6; color: var(--white); }
+        .alert-text strong { display: block; margin-bottom: 2px; }
+
+        /* DOCTORS SECTION */
+        .doctors-section {
+            position: relative;
+            z-index: 10;
+            max-width: 900px;
+            margin: 0 auto;
+            padding: 0 24px 100px;
+        }
+
+        .section-title {
+            font-family: 'DM Serif Display', serif;
+            font-size: 32px;
+            margin-bottom: 8px;
+            text-align: center;
+        }
+
+        .section-sub {
+            color: var(--gray);
+            text-align: center;
+            margin-bottom: 40px;
+            font-size: 15px;
+        }
+
+        .doctors-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+            gap: 20px;
+        }
+
+        .doctor-card {
+            background: var(--card-bg);
+            border: 1px solid rgba(0, 180, 216, 0.15);
+            border-radius: 16px;
+            padding: 28px;
+            backdrop-filter: blur(20px);
+            transition: all 0.3s;
+        }
+
+        .doctor-card:hover {
+            border-color: rgba(0, 180, 216, 0.4);
+            transform: translateY(-3px);
+            box-shadow: 0 16px 40px rgba(0,0,0,0.3);
+        }
+
+        .doctor-avatar {
+            width: 56px;
+            height: 56px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, var(--teal), var(--navy-light));
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 24px;
+            margin-bottom: 16px;
+        }
+
+        .doctor-name {
+            font-weight: 600;
+            font-size: 16px;
+            margin-bottom: 4px;
+        }
+
+        .doctor-spec {
+            color: var(--teal);
+            font-size: 13px;
+            margin-bottom: 16px;
+        }
+
+        .doctor-contact {
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+
+        .contact-item {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 13px;
+            color: var(--gray);
+        }
+
+        .contact-item span:first-child { font-size: 15px; }
+
+        /* FOOTER */
+        footer {
+            position: relative;
+            z-index: 10;
+            text-align: center;
+            padding: 32px;
+            border-top: 1px solid rgba(0, 180, 216, 0.1);
+            color: var(--gray);
+            font-size: 13px;
+        }
+
+        footer span { color: var(--teal); }
+
+        /* ANIMATIONS */
+        @keyframes fadeInDown {
+            from { opacity: 0; transform: translateY(-20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @keyframes fadeInUp {
+            from { opacity: 0; transform: translateY(20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        @keyframes fadeInLeft {
+            from { opacity: 0; transform: translateX(-15px); }
+            to { opacity: 1; transform: translateX(0); }
+        }
+
+        /* pulse dot */
+        .live-dot {
+            display: inline-block;
+            width: 8px;
+            height: 8px;
+            background: var(--green-ok);
+            border-radius: 50%;
+            margin-right: 6px;
+            animation: pulse 1.5s infinite;
+        }
+
+        @keyframes pulse {
+            0%, 100% { opacity: 1; transform: scale(1); }
+            50% { opacity: 0.4; transform: scale(0.8); }
+        }
+    </style>
+</head>
+<body>
+
+<!-- ECG background animation -->
+<svg class="ecg-bg" viewBox="0 0 1440 120" preserveAspectRatio="none">
+    <polyline class="ecg-line"
+        points="0,60 100,60 120,60 130,20 140,100 150,60 160,60 200,60 220,60 230,10 240,110 250,60 260,60 400,60 420,60 430,15 440,105 450,60 460,60 600,60 620,60 630,20 640,100 650,60 660,60 800,60 820,60 830,10 840,110 850,60 860,60 1000,60 1020,60 1030,15 1040,105 1050,60 1060,60 1200,60 1220,60 1230,20 1240,100 1250,60 1260,60 1440,60"
+        fill="none" stroke="#00b4d8" stroke-width="2"/>
+</svg>
+
+<!-- HEADER -->
+<header>
+    <div class="logo">
+        <div class="logo-icon">❤️</div>
+        <div class="logo-text">Cardio<span>Scan</span> AI</div>
+    </div>
+    <nav>
+        <a href="#">Home</a>
+        <a href="#doctors">Doctors</a>
+        <a href="#">About</a>
+        <span class="nav-badge"><span class="live-dot"></span>AI Online</span>
+    </nav>
+</header>
+
+<!-- HERO -->
+<section class="hero">
+    <div class="hero-badge">🔬 Powered by Machine Learning + PCA</div>
+    <h1>ECG Anomaly <span>Detection</span><br>Made Intelligent</h1>
+    <p>Upload your ECG data file and our AI model will analyze every heartbeat — identifying normal rhythms and flagging potential cardiac anomalies instantly.</p>
+
+    <div class="stats-bar">
+        <div class="stat">
+            <div class="stat-value">94.8%</div>
+            <div class="stat-label">Accuracy</div>
+        </div>
+        <div class="stat-divider"></div>
+        <div class="stat">
+            <div class="stat-value">90.6%</div>
+            <div class="stat-label">Recall</div>
+        </div>
+        <div class="stat-divider"></div>
+        <div class="stat">
+            <div class="stat-value">28</div>
+            <div class="stat-label">PCA Components</div>
+        </div>
+        <div class="stat-divider"></div>
+        <div class="stat">
+            <div class="stat-value">5</div>
+            <div class="stat-label">Heart Classes</div>
+        </div>
+    </div>
+</section>
+
+<!-- UPLOAD -->
+<section class="upload-section">
+    <div class="upload-card">
+        <form action="/predict" method="POST" enctype="multipart/form-data" id="uploadForm">
+            <div class="upload-area" id="dropZone">
+                <span class="upload-icon">📂</span>
+                <h3>Upload ECG Data File</h3>
+                <p>Drag & drop your CSV file here, or click to browse</p>
+                <label class="file-label" for="fileInput">Choose CSV File</label>
+                <input type="file" id="fileInput" name="file" class="file-input" accept=".csv" required>
+                <div class="file-name" id="fileName">No file selected</div>
+            </div>
+            <button type="submit" class="submit-btn">⚡ Analyze ECG Data</button>
+        </form>
+    </div>
+</section>
+
+<!-- RESULTS (shown only after prediction) -->
+{% if summary %}
+<section class="results-section">
+    <div class="results-card">
+        <div class="results-header">
+            <div class="results-title">📊 Analysis Results</div>
+            <div class="total-badge">{{ total }} heartbeats analyzed</div>
+        </div>
+
+        {% for class_name, value in summary.items() %}
+        <div class="result-row" style="animation-delay: {{ loop.index * 0.1 }}s">
+            <div class="result-dot {% if class_name == 'Normal' %}dot-normal{% elif loop.index == 1 %}dot-normal{% else %}dot-abnormal{% endif %}"></div>
+            <div class="result-name">{{ class_name }}</div>
+            <div class="result-bar-wrap">
+                <div class="result-bar {% if class_name == 'Normal' %}bar-normal{% else %}bar-abnormal{% endif %}"
+                     style="width: {{ value.split('(')[1].split('%')[0] }}%"></div>
+            </div>
+            <div class="result-count">{{ value }}</div>
+        </div>
+        {% endfor %}
+
+        {% if 'Normal' in summary and summary['Normal'].split('(')[1].split('%')[0]|float > 80 %}
+        <div class="alert-box alert-ok">
+            <div class="alert-icon">✅</div>
+            <div class="alert-text">
+                <strong>Mostly Normal Rhythms Detected</strong>
+                Over 80% of heartbeats appear normal. Please consult a cardiologist to review any flagged anomalies.
+            </div>
+        </div>
+        {% else %}
+        <div class="alert-box alert-warning">
+            <div class="alert-icon">⚠️</div>
+            <div class="alert-text">
+                <strong>Anomalies Detected — Immediate Consultation Advised</strong>
+                Significant cardiac irregularities were found. Please contact a cardiologist immediately.
+            </div>
+        </div>
+        {% endif %}
+    </div>
+</section>
+{% endif %}
+
+<!-- DOCTORS -->
+<section class="doctors-section" id="doctors">
+    <div class="section-title">Contact Our Cardiologists</div>
+    <div class="section-sub">Our specialists are available 24/7 for consultations</div>
+
+    <div class="doctors-grid">
+        <div class="doctor-card">
+            <div class="doctor-avatar">👨‍⚕️</div>
+            <div class="doctor-name">Dr. Arjun Mehta</div>
+            <div class="doctor-spec">Senior Cardiologist — 18 yrs exp.</div>
+            <div class="doctor-contact">
+                <div class="contact-item"><span>📞</span><span>+91 98765 43210</span></div>
+                <div class="contact-item"><span>✉️</span><span>arjun.mehta@cardioscan.in</span></div>
+                <div class="contact-item"><span>🏥</span><span>Mon–Sat, 9AM–6PM</span></div>
+            </div>
+        </div>
+
+        <div class="doctor-card">
+            <div class="doctor-avatar">👩‍⚕️</div>
+            <div class="doctor-name">Dr. Priya Nair</div>
+            <div class="doctor-spec">Electrophysiologist — 12 yrs exp.</div>
+            <div class="doctor-contact">
+                <div class="contact-item"><span>📞</span><span>+91 91234 56789</span></div>
+                <div class="contact-item"><span>✉️</span><span>priya.nair@cardioscan.in</span></div>
+                <div class="contact-item"><span>🏥</span><span>Mon–Fri, 10AM–5PM</span></div>
+            </div>
+        </div>
+
+        <div class="doctor-card">
+            <div class="doctor-avatar">👨‍⚕️</div>
+            <div class="doctor-name">Dr. Sameer Qureshi</div>
+            <div class="doctor-spec">Interventional Cardiologist — 15 yrs exp.</div>
+            <div class="doctor-contact">
+                <div class="contact-item"><span>📞</span><span>+91 99887 76655</span></div>
+                <div class="contact-item"><span>✉️</span><span>sameer.q@cardioscan.in</span></div>
+                <div class="contact-item"><span>🏥</span><span>Tue–Sun, 8AM–4PM</span></div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- FOOTER -->
+<footer>
+    <p>© 2025 <span>CardioScan AI</span> — Built with Machine Learning & PCA | MIT-BIH Arrhythmia Dataset | For clinical decision support only, not a substitute for medical diagnosis.</p>
+</footer>
+
+<script>
+    // File name display
+    document.getElementById('fileInput').addEventListener('change', function() {
+        const name = this.files[0] ? this.files[0].name : 'No file selected';
+        document.getElementById('fileName').textContent = name;
+    });
+
+    // Drag and drop
+    const dropZone = document.getElementById('dropZone');
+
+    dropZone.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        dropZone.classList.add('dragover');
+    });
+
+    dropZone.addEventListener('dragleave', () => {
+        dropZone.classList.remove('dragover');
+    });
+
+    dropZone.addEventListener('drop', (e) => {
+        e.preventDefault();
+        dropZone.classList.remove('dragover');
+        const file = e.dataTransfer.files[0];
+        if (file) {
+            document.getElementById('fileInput').files = e.dataTransfer.files;
+            document.getElementById('fileName').textContent = file.name;
+        }
+    });
+
+    // Animate result bars on load
+    window.addEventListener('load', () => {
+        document.querySelectorAll('.result-bar').forEach(bar => {
+            const width = bar.style.width;
+            bar.style.width = '0%';
+            setTimeout(() => { bar.style.width = width; }, 300);
+        });
+    });
+</script>
+
+</body>
+</html>
